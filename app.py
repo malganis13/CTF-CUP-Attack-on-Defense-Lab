@@ -545,6 +545,14 @@ class Handler(BaseHTTPRequestHandler):
                 audit = SESSION.get("last_audit") or {}
                 services = audit.get("services") or []
                 if not services:
+                    # аудит каталога по SSH не знает про `ss` цели: берём карту
+                    model = topology.load(BASE)
+                    services = [{"port": item["port"],
+                                 "service": item["name"],
+                                 "language": item.get("language") or ""}
+                                for item in (model.get("services") or [])
+                                if item.get("port")]
+                if not services:
                     self.send_json(200, {
                         "host": "", "rows": [],
                         "summary": {"up": 0, "down": 0, "sick": 0, "open": 0, "local": 0, "unknown": 0},

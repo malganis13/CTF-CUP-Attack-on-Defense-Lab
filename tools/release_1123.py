@@ -61,11 +61,21 @@ def call(method: str, url: str, data: bytes | None = None, content_type: str = "
 def main() -> int:
     if hasattr(sys.stdout, "reconfigure"):
         sys.stdout.reconfigure(encoding="utf-8")
+    import hashlib
+    lines = []
+    for path, _ in ASSETS:
+        if path.exists():
+            digest = hashlib.sha256(path.read_bytes()).hexdigest().upper()
+            lines.append(f"- `{path.name}` — {path.stat().st_size} байт, "
+                         f"SHA-256 `{digest}`")
+    body = NOTES
+    if lines:
+        body += "\n\nКонтрольные суммы\n" + "\n".join(lines) + "\n"
     payload = json.dumps({
         "tag_name": TAG,
         "target_commitish": BRANCH,
         "name": "AD Audit 1.12.3 — уверенность SQL без ложного «уверен»",
-        "body": NOTES,
+        "body": body,
         "draft": False,
         "prerelease": False,
     }, ensure_ascii=False).encode("utf-8")

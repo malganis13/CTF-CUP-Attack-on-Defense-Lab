@@ -1144,7 +1144,9 @@ pre.code { white-space: pre; word-break: normal; }
 .stand-svc .bars i.medium { background: #d99b3a; }
 .stand-svc .bars i.low { background: #4d8fd6; }
 .stand-svc .meta { display: flex; justify-content: space-between; gap: 6px; margin-top: 6px; color: var(--muted); font-size: 10.5px; }
-.stand-svc .meta .lamp { font-weight: 600; }
+.stand-svc .meta .lamp { font-weight: 600; white-space: nowrap; flex: 0 0 auto; }
+a.stand-link { display: inline-block; color: var(--accent); text-decoration: none; }
+a.stand-link:hover { text-decoration: underline; }
 .stand-svc .meta .lamp.down { color: #ffb3b3; }
 .stand-svc .meta .lamp.sick { color: #ffd28a; }
 .stand-svc .meta .lamp.up { color: #9fe6bb; }

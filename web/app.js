@@ -2432,6 +2432,12 @@ async function loadStand() {
     state.standPath = data.path;
     renderStand();
     setStatus(status, "");
+    const blind = (state.stand.services || []).some((s) => !s.health || s.health === "unknown");
+    if (blind && !state.liveness && (state.stand.services || []).length) {
+      checkLiveness(false)
+        .then(() => loadStand())
+        .catch(() => {});
+    }
   } catch (error) {
     setStatus(status, error.message, "bad");
   }
@@ -2642,7 +2648,13 @@ function renderStandSide() {
   body.appendChild(el("div", "loc",
     `${service.port ? ":" + service.port : "порт не задан"} · ${service.language || "язык не задан"}`
     + (service.cwd ? ` · ${service.cwd}` : "")));
-  if (service.url) body.appendChild(el("div", "loc", service.url));
+  if (service.url) {
+    const link = el("a", "loc stand-link", service.url);
+    link.href = service.url;
+    link.target = "_blank";
+    link.rel = "noreferrer";
+    body.appendChild(link);
+  }
 
   const grid = el("div", "grid3");
   const cell = (value, label) => {
