@@ -392,7 +392,7 @@ python tools/test_deps_cve.py    # 21: манифесты -> версии, вс�
                                  # разбор настоящего ELF и его защит
 python tools/test_offline_patch.py  # 12: zip без SSH, защита от выхода за
                                  # каталог, git apply --check на реальном файле
-python tools/smoke.py            # 131 проверка: все ручки API и панели
+python tools/smoke.py            # 142 проверки: все ручки API и панели
 python tools/test_cup_years.py   # 11 корпусов: заложенное найдено, no regress
 python tools/test_confidence.py  # уверенность: уровни, план, детерминизм
 python tools/test_journal.py     # журнал: закрытие, возврат, разница прогонов

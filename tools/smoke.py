@@ -17,6 +17,7 @@ import time
 import urllib.error
 import urllib.request
 from pathlib import Path
+from urllib.parse import quote
 
 BASE = Path(__file__).resolve().parent.parent
 PORT = 8799
@@ -48,6 +49,21 @@ def post(path: str, body: dict | None = None):
     )
     with urllib.request.urlopen(request, timeout=15) as response:
         return json.loads(response.read().decode("utf-8"))
+
+
+def get_soft(path: str):
+    """GET, который отдаёт тело ошибки вместо исключения: проверяем отказы."""
+    try:
+        return get(path)
+    except urllib.error.HTTPError as error:
+        return json.loads(error.read().decode("utf-8") or "{}")
+
+
+def post_soft(path: str, body: dict | None = None):
+    try:
+        return post(path, body)
+    except urllib.error.HTTPError as error:
+        return json.loads(error.read().decode("utf-8") or "{}")
 
 
 def wait_ready(deadline: float = 20.0) -> bool:
@@ -242,6 +258,32 @@ def main() -> int:
         check("coverage table", len(catalog.get("coverage", [])) >= 9, str(len(catalog.get("coverage", []))))
         go_rules = [item for item in catalog["rules"] if "go" in item["languages"]]
         check("go has rules", len(go_rules) >= 3, str(len(go_rules)))
+        semantic = [item for item in catalog["rules"] if item.get("source") == "sast"]
+        check("semantic rules in catalog", len(semantic) >= 20, str(len(semantic)))
+        check("semantic rule has cwe", all(item.get("cwe") for item in semantic))
+
+        print("tools")
+        tools = get("/api/tools")
+        check("tools catalog", tools.get("total", 0) >= 25, str(tools.get("total")))
+        check("tools groups", len(tools.get("by_category", [])) == 7,
+              str([group["key"] for group in tools.get("by_category", [])]))
+        check("tools sast rules", tools.get("rules_total") == len(semantic),
+              f"{tools.get('rules_total')} vs {len(semantic)}")
+        unknown = post_soft("/api/tools/run", {"tool": "no-such-tool"})
+        check("unknown tool is a clean 404", unknown.get("error") and "нет инструмента" in unknown["error"],
+              str(unknown.get("error"))[:60])
+        active_guard = post_soft("/api/tools/run", {"tool": "sqlmap", "preset": "check",
+                                                    "url": "http://127.0.0.1:1"})
+        check("active tool needs the switch", active_guard.get("needs_active") is True,
+              str(active_guard.get("error"))[:60])
+        sast = get("/api/sast?path=" + quote(str(BASE / "demo" / "src")))
+        check("sast scans the demo tree", sast.get("total", 0) >= 10, str(sast.get("total")))
+        check("sast counts by severity",
+              sum((sast.get("by_severity") or {}).values()) == sast.get("total"))
+        check("sast finding has file and rule",
+              all(item.get("file") and item.get("rule") for item in sast.get("findings", [])))
+        missing = get_soft("/api/sast?path=" + quote(str(BASE / "demo" / "nope")))
+        check("sast missing path is a clean 400", bool(missing.get("error")), str(missing.get("error"))[:60])
 
         print("files")
         listing = get("/api/files?path=/srv")

@@ -1117,9 +1117,14 @@ DETECTORS = {
 # проход по файлу и по дереву
 
 
-def scan_text(path: str, text: str) -> list[dict]:
-    """Все находки одного файла. Один проход на правило, дедуп по строке."""
-    if NOISE_PATH.search(path.replace("\\", "/")):
+def scan_text(path: str, text: str, noise_key: str | None = None) -> list[dict]:
+    """Все находки одного файла. Один проход на правило, дедуп по строке.
+
+    `noise_key` — путь относительно корня разбора: по нему решается, мусорный
+    ли это каталог. Сам `path` остаётся полным, чтобы находку было где открыть.
+    """
+    key = noise_key if noise_key is not None else path
+    if NOISE_PATH.search(key.replace("\\", "/")):
         return []
     lines = text.splitlines()
     if is_generated(path, lines):
@@ -1167,7 +1172,7 @@ def scan_tree(root: str, limit: int = 4000) -> dict:
         return {"error": f"нет такого пути: {root}", "findings": []}
     if base.is_file():
         text = _read(base)
-        return _summary(scan_text(str(base), text) if text is not None else [], 1)
+        return _summary(scan_text(str(base), text, noise_key=base.name) if text is not None else [], 1)
 
     findings: list[dict] = []
     scanned = 0
@@ -1191,7 +1196,11 @@ def scan_tree(root: str, limit: int = 4000) -> dict:
             scanned += 1
             language = language_of(str(path), text)
             languages[language] = languages.get(language, 0) + 1
-            findings.extend(scan_text(str(path), text))
+            try:
+                relative = "/" + str(path.relative_to(base)).replace("\\", "/")
+            except ValueError:
+                relative = "/" + name
+            findings.extend(scan_text(str(path), text, noise_key=relative))
     findings.sort(key=lambda item: (
         SEVERITY_ORDER.get(item["severity"], 9), item["file"], item["line"]))
     summary = _summary(findings, scanned)
