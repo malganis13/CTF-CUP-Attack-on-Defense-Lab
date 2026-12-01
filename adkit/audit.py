@@ -13,7 +13,7 @@ import time
 import zipfile
 from pathlib import Path
 
-from . import binaries, confidence, cve, deps, elf, flow, patterns, priority, ru
+from . import binaries, confidence, cve, deps, elf, flow, patterns, priority, ru, sast
 from .binaries import ELF_COMMAND, FETCH_COMMAND, STRINGS_COMMAND
 from .languages import detect_stacks, stack_for
 from .ssh import BaseSSH
@@ -366,6 +366,7 @@ def analyze_sources(sources: dict[str, str], services: list[dict], host: str,
     checker_refs: list[str] = []
     storage: set[str] = set()
     language_counts: dict[str, int] = {}
+    semantic_total = 0
 
     for path, text in sources.items():
         language = patterns.language_of(path, text)
@@ -391,6 +392,21 @@ def analyze_sources(sources: dict[str, str], services: list[dict], host: str,
                 if detail:
                     item["param"], read_line = detail
                     item["endpoint"] = attach_endpoint(file_endpoints, lines, read_line, index)
+                extra.append(item)
+            # Смысловые правила: маршрут без прав, объект по id без владельца,
+            # роль из тела, гонка на остатке. Ловят конструкцию, а не вызов.
+            seen_rules = {(item.get("rule"), item.get("line")) for item in file_findings}
+            for item in sast.scan_text(path, text):
+                if (item.get("rule"), item.get("line")) in seen_rules:
+                    continue
+                seen_rules.add((item.get("rule"), item.get("line")))
+                index = int(item.get("line", 1)) - 1
+                detail = guess_param_detail(lines, index)
+                if detail:
+                    item["param"], read_line = detail
+                    item["endpoint"] = attach_endpoint(file_endpoints, lines, read_line, index)
+                item["rule_confidence"] = item.get("confidence", "")
+                semantic_total += 1
                 extra.append(item)
         file_findings.extend(extra)
         findings.extend(file_findings)
@@ -475,6 +491,7 @@ def analyze_sources(sources: dict[str, str], services: list[dict], host: str,
             "dependencies": len(dependencies),
             "deps_by_ecosystem": deps.summary(dependencies),
             "cve_online": bool(cve_online) and not cve.online_broken(),
+            "sast": {"rules": len(sast.RULES), "findings": semantic_total},
         },
     }
 

@@ -17,10 +17,11 @@ const TITLES = {
   map: ["Карта уязвимостей", "класс → файл → строка: что закрыто, что нет"],
   journal: ["Журнал находок", "что было до патча и что стало после"],
   rules: ["Правила сканера", "что находит аудит и как это закрыть"],
+  scanners: ["Сканеры", "внешние инструменты и разбор исходников"],
   knowledge: ["База знаний", "регламент A/D, патчи, оценка, тренажёр"],
 };
 
-const ORDER = ["connect", "audit", "services", "findings", "files", "generator", "report", "traffic", "stand", "map", "journal", "rules", "knowledge"];
+const ORDER = ["connect", "audit", "services", "findings", "files", "generator", "report", "traffic", "stand", "map", "journal", "rules", "scanners", "knowledge"];
 
 // Цифры остались за прежними вкладками: 9 — правила, 0 — база знаний.
 // Карта и журнал получили буквы, чтобы не сдвигать привычную навигацию.
@@ -1119,6 +1120,8 @@ function renderFindingDetail(finding) {
   const chips = el("div", "row tight");
   chips.appendChild(el("span", "pill " + finding.severity, finding.severity));
   if (finding.review) chips.appendChild(el("span", "pill review", "проверить"));
+  if (finding.source === "sast") chips.appendChild(el("span", "pill soft", "смысловой разбор"));
+  if (finding.cwe) chips.appendChild(el("span", "pill soft", finding.cwe));
   chips.appendChild(el("span", "pill soft", "риск для чекера: " + (finding.checker_risk || "low")));
   if (finding.effort_ru) chips.appendChild(el("span", "pill soft", finding.effort_ru));
   if (finding.template) chips.appendChild(el("span", "pill soft", "шаблонный эксплойт"));
@@ -2150,7 +2153,10 @@ function renderRules() {
     row.appendChild(fix);
 
     const treat = el("td");
-    if (rule.fix && rule.fix.title) {
+    if (rule.source === "sast") {
+      treat.appendChild(el("div", "rule-family", "смысловой разбор"));
+      treat.appendChild(el("div", "rule-family", rule.cwe || ""));
+    } else if (rule.fix && rule.fix.title) {
       treat.appendChild(el("div", "rule-family", rule.fix.title));
       const risk = el("div", `rule-family risk-${rule.fix.risk || "low"}`,
         `риск для раунда: ${rule.fix.risk === "high" ? "высокий" : rule.fix.risk === "medium" ? "средний" : "низкий"}`);
@@ -2244,6 +2250,8 @@ async function loadRules() {
     const result = await api("/api/patterns");
     rulesCache = result.rules || [];
     renderRules();
+    const tab = $('[data-tab="rules"]');
+    if (tab) tab.title = `Правила сканера (${rulesCache.length})`;
     const coverage = $("#coverage-table tbody");
     coverage.textContent = "";
     (result.coverage || []).forEach((entry) => {
@@ -2636,6 +2644,7 @@ function findingRow(finding) {
   row.appendChild(el("span", "dot " + (finding.severity || "info")));
   row.appendChild(confPill(finding));
   if (finding.review) row.appendChild(el("span", "pill review", "проверить"));
+  if (finding.source === "sast") row.appendChild(el("span", "pill soft", "смысл"));
   row.appendChild(el("span", "t", `${finding.kind_ru || finding.rule}`));
   row.appendChild(el("span", "ln", ":" + (finding.line || 0)));
   row.addEventListener("click", () => {

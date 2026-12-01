@@ -68,6 +68,10 @@
         <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 5h16M4 12h16M4 19h10"/></svg>
         <span class="label">Правила сканера</span>
       </button>
+      <button data-tab="scanners" title="Сканеры и разбор исходников">
+        <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="11" cy="11" r="7"/><path d="M16 16l5 5"/></svg>
+        <span class="label">Сканеры</span>
+      </button>
       <button data-tab="knowledge" title="База знаний (9)">
         <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 5a2 2 0 012-2h13v18H6a2 2 0 01-2-2z"/><path d="M8 7h8M8 11h8"/></svg>
         <span class="label">База знаний</span>
@@ -727,6 +731,53 @@
         </div>
       </section>
 
+      <!-- СКАНЕРЫ -->
+      <section class="panel" id="panel-scanners">
+        <div class="card" style="margin-bottom:14px">
+          <div class="row">
+            <div class="grow">
+              <h2 style="margin:0">Внешние сканеры</h2>
+              <p class="lead" style="margin:2px 0 0">Каталог инструментов под Attack-Defense: что делает, зачем на турнире, как поставить. Запуск — кнопкой, если бинарь найден. Ничего не скачивается само.</p>
+            </div>
+            <button id="scanners-refresh" class="ghost small">обновить статус</button>
+          </div>
+          <div class="row" style="gap:8px;align-items:center;margin-top:10px">
+            <input id="scan-base" class="grow" placeholder="http://127.0.0.1:8080" value="http://127.0.0.1:8080" spellcheck="false">
+            <label class="hint" style="display:flex;gap:6px;align-items:center;white-space:nowrap">
+              <input id="scan-active" type="checkbox"> боевой режим
+            </label>
+          </div>
+          <p class="hint" style="margin:8px 0 0" id="scan-status">статус: загрузка…</p>
+        </div>
+
+        <div class="table-wrap" id="scan-wrap" hidden style="margin-bottom:14px">
+          <table id="scan-table">
+            <thead><tr><th>важность</th><th>что</th><th>где</th><th>улика</th><th></th></tr></thead>
+            <tbody><tr><td colspan="5" class="empty">—</td></tr></tbody>
+          </table>
+        </div>
+        <pre id="scan-log" class="log" hidden style="max-height:260px;overflow:auto;margin-bottom:14px"></pre>
+
+        <div class="card" style="margin-bottom:14px">
+          <h2 style="margin:0 0 10px">Разбор исходников сервиса</h2>
+          <p class="lead" style="margin:0 0 10px">Свой анализатор: 21 правило на Go, Python, JS, PHP, Java, C#. Ищет то, чем на A/D забирают флаги — маршрут без прав, объект по id без владельца, роль из тела запроса, гонку на остатке, флаг в ответе.</p>
+          <div class="row" style="gap:8px;align-items:center">
+            <input id="sast-path" class="grow" placeholder="каталог с исходниками: D:\ctfcup\services\veladora" spellcheck="false">
+            <button id="sast-run" class="primary small">разобрать</button>
+          </div>
+          <p class="hint" style="margin:8px 0 0">Только чтение файлов. Сеть не используется, на цель ничего не уходит.</p>
+        </div>
+
+        <div class="table-wrap" id="sast-wrap" hidden style="margin-bottom:14px">
+          <table id="sast-table">
+            <thead><tr><th>важность</th><th>правило</th><th>место</th><th>что значит</th><th></th></tr></thead>
+            <tbody><tr><td colspan="5" class="empty">—</td></tr></tbody>
+          </table>
+        </div>
+
+        <div id="scanner-groups"></div>
+      </section>
+
       <!-- БАЗА ЗНАНИЙ -->
       <section class="panel" id="panel-knowledge">
         <div class="card" style="margin-bottom:14px">
@@ -794,5 +845,6 @@
 })();
 </script>
 <script src="/web/app.js"></script>
+<script src="/web/scanners.js"></script>
 </body>
 </html>

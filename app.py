@@ -23,7 +23,7 @@ from urllib.parse import parse_qs, urlparse
 
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-from adkit import __version__, confidence, drill, exploit, fixes, journal, liveness, patch, patterns, preflight, priority, probe, remote, ru, topology
+from adkit import __version__, confidence, drill, exploit, extscan, fixes, journal, liveness, patch, patterns, preflight, priority, probe, remote, ru, sast, topology
 from adkit.store import Store
 from adkit.audit import Audit, analyze_sources, scan_remote, scan_target
 from adkit.generate import generate_probe, generate_report, pick_endpoint
@@ -49,6 +49,7 @@ BASE = _data_base()
 RES = _resource_base()
 WEB = RES / "web"
 KNOWLEDGE = RES / "knowledge"
+WORDLIST_DEFAULT = RES / "web" / "data" / "paths.txt"
 CONFIG_PATH = BASE / "config.json"
 DEMO_AUDIT = RES / "demo" / "audit.json"
 DEMO_SRC = RES / "demo" / "src"
@@ -127,7 +128,9 @@ def public_state() -> dict:
         "has_audit": SESSION.get("last_audit") is not None,
         "last_path": SESSION.get("last_path") or "",
         "liveness": SESSION.get("liveness") or None,
-        "rules": len(patterns.RULES),
+        "rules": len(patterns.RULES) + len(sast.RULES),
+        "rules_pattern": len(patterns.RULES),
+        "rules_sast": len(sast.RULES),
         "families": exploit.catalogue(),
         "budget": probe.BUDGET.peek(),
         "journal": JOURNAL.summary(),
@@ -520,11 +523,42 @@ class Handler(BaseHTTPRequestHandler):
                         fix = fixes.FIXES[key]
                         family = {"key": fix.key, "title": fix.title, "risk": fix.risk}
                     catalog.append(ru.enrich_rule(rule, family))
+                # Второй проход: смысловые правила. В каталоге они помечены
+                # source=sast, у каждого CWE и уверенность по умолчанию.
+                for rule in sast.rules_catalog():
+                    catalog.append(ru.enrich_rule(rule, None))
                 self.send_json(200, {
                     "rules": catalog,
                     "coverage": patterns.coverage_matrix(),
                     "untranslated": ru.missing(),
+                    "sast": {
+                        "rules": len(sast.RULES),
+                        "coverage": sast.coverage(),
+                    },
                 })
+            elif path == "/api/tools":
+                state = extscan.status()
+                self.send_json(200, {
+                    "tools": state["tools"],
+                    "installed": state["installed"],
+                    "total": state["total"],
+                    "by_category": state["by_category"],
+                    "sast_rules": sast.rules_catalog(),
+                    "sast_coverage": sast.coverage(),
+                    "rules_total": len(sast.RULES),
+                })
+            elif path == "/api/sast":
+                root = (query.get("path", [""])[0] or "").strip()
+                if not root:
+                    self.send_json(400, {"error": "укажите каталог с исходниками сервиса"})
+                    return
+                result = sast.scan_tree(root)
+                if result.get("error"):
+                    self.send_json(400, result)
+                    return
+                STORE.log("sast", path=root, total=result.get("total"),
+                          high=(result.get("by_severity") or {}).get("high"))
+                self.send_json(200, result)
             elif path == "/api/drill":
                 self.send_json(200, {
                     "drills": drill.catalog(),
@@ -929,6 +963,41 @@ class Handler(BaseHTTPRequestHandler):
                 STORE.log("probe", rule=finding.get("rule"), endpoint=endpoint,
                           verdict=(result.get("summary") or {}).get("verdict"),
                           flags=(result.get("summary") or {}).get("flags"))
+                self.send_json(200, result)
+            elif path == "/api/tools/run":
+                tool = (body.get("tool") or "").strip()
+                entry = extscan._tool(tool)
+                if entry is None:
+                    self.send_json(404, {"error": f"нет инструмента {tool}"})
+                    return
+                preset = (body.get("preset") or "").strip() or (
+                    entry.presets[0][0] if entry.presets else "")
+                if not preset:
+                    self.send_json(400, {"error": f"у {tool} нет готового запуска"})
+                    return
+                base = (body.get("base") or "").strip()
+                if not base:
+                    host = SESSION["config"].get("target", {}).get("host") or "127.0.0.1"
+                    port = int(body.get("port") or 8080)
+                    base = f"http://{host}:{port}"
+                url = (body.get("url") or "").strip() or base
+                wordlist = (body.get("wordlist") or "").strip()
+                if tool == "ffuf" and not wordlist:
+                    wordlist = str(WORDLIST_DEFAULT)
+                path_arg = (body.get("path") or "").strip()
+                rules = ""
+                if tool == "semgrep":
+                    rules = extscan.write_semgrep_rules(str(Path(tempfile.gettempdir()) / "ad-audit-semgrep"))
+                try:
+                    timeout = max(15, min(300, int(body.get("timeout") or 90)))
+                except (TypeError, ValueError):
+                    timeout = 90
+                result = extscan.run(
+                    tool, preset, base=base, url=url, wordlist=wordlist,
+                    path=path_arg, rules=rules,
+                    allow_active=bool(body.get("allow_active")), timeout=timeout)
+                STORE.log("tool", tool=tool, preset=preset, base=base,
+                          total=result.get("total"), error=result.get("error"))
                 self.send_json(200, result)
             elif path == "/api/report":
                 audit = SESSION.get("last_audit")
