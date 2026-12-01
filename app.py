@@ -200,6 +200,49 @@ def remember_audit(audit: dict) -> None:
     STORE.log("audit", host=entry.get("host"), findings=entry["count"],
               services=entry.get("services"), files=entry.get("files"),
               fixed=changed.get("fixed"), regressed=changed.get("regressed"))
+    save_last_audit(audit)
+
+
+LAST_AUDIT = BASE / "state" / "last_audit.json"
+
+
+def save_last_audit(audit: dict) -> None:
+    """Кладёт полный разбор на диск: после перезапуска окно открывается с ним.
+
+    История в state/history.jsonl хранит только сводку, поэтому для «показать
+    вчерашние находки» нужен отдельный файл. Крупные разборы не пишем: 8 МБ
+    хватает на 237 файлов и 86 находок с запасом.
+    """
+    if SESSION.get("demo"):
+        return
+    try:
+        payload = json.dumps(audit, ensure_ascii=False)
+        if len(payload.encode("utf-8")) > 8_000_000:
+            return
+        LAST_AUDIT.parent.mkdir(parents=True, exist_ok=True)
+        temp = LAST_AUDIT.with_suffix(".tmp")
+        temp.write_text(payload, encoding="utf-8")
+        temp.replace(LAST_AUDIT)
+    except OSError:
+        return
+
+
+def load_last_audit() -> dict | None:
+    try:
+        if LAST_AUDIT.is_file():
+            data = json.loads(LAST_AUDIT.read_text(encoding="utf-8"))
+            if isinstance(data, dict) and data.get("findings") is not None:
+                return data
+    except (OSError, ValueError):
+        return None
+    return None
+
+
+_saved_audit = load_last_audit()
+if _saved_audit:
+    # окно открывается с прошлым разбором: не нужно ни SSH, ни пароля
+    SESSION["last_audit"] = _saved_audit
+    SESSION["last_path"] = _saved_audit.get("requested") or ""
 
 
 def compare_audits(before_id: str, after_id: str) -> dict:
