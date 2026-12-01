@@ -3022,6 +3022,14 @@ async function boot() {
     state.config = { target: current.target || {} };
     state.demo = Boolean(current.demo);
     state.version = current.version;
+    // путь прошлого удачного аудита: пустое поле — это скан всего хоста,
+    // и без подсказки легко затереть вчерашний разбор пустым результатом
+    if (current.last_path && !$("#audit-path").value) {
+      $("#audit-path").value = current.last_path;
+    }
+    if (!current.has_password && (current.target || {}).host) {
+      setStatus($("#connect-status"), "пароль в памяти не задан: без него SSH-аудит и пробы не пойдут", "warn");
+    }
     renderBudget(current.budget);
     fillForm();
     renderBadges();

@@ -74,6 +74,7 @@ SESSION: dict = {
     "cookie": None,
     "cookie_b": None,
     "last_audit": None,
+    "last_path": "",
     "demo": False,
     "history": [],
     "preflight": None,
@@ -124,6 +125,7 @@ def public_state() -> dict:
         "has_cookie": bool(SESSION.get("cookie")),
         "has_cookie_b": bool(SESSION.get("cookie_b")),
         "has_audit": SESSION.get("last_audit") is not None,
+        "last_path": SESSION.get("last_path") or "",
         "liveness": SESSION.get("liveness") or None,
         "rules": len(patterns.RULES),
         "budget": probe.BUDGET.peek(),
@@ -143,8 +145,20 @@ def start_job(kind: str, function) -> str:
             result = function(log)
             JOBS[job_id]["result"] = result
             if kind == "audit" and isinstance(result, dict):
-                SESSION["last_audit"] = result
-                remember_audit(result)
+                previous = SESSION.get("last_audit") or {}
+                meta = result.get("meta") or {}
+                empty_scan = not (result.get("findings") or []) and not (meta.get("source_files") or 0)
+                if empty_scan and (previous.get("findings") or []):
+                    # пустой скан (обычно аудит хоста без исходников) не должен
+                    # стирать прошлый разбор: в памяти остаётся он, и UI получает его
+                    merged = dict(previous)
+                    merged["meta"] = dict(previous.get("meta") or {}, skipped="пустой скан не заменил прошлый аудит")
+                    JOBS[job_id]["result"] = merged
+                else:
+                    SESSION["last_audit"] = result
+                    if result.get("requested"):
+                        SESSION["last_path"] = result["requested"]
+                    remember_audit(result)
             JOBS[job_id]["status"] = "done"
         except Exception as exc:  # noqa: BLE001 - surfaced to the UI
             JOBS[job_id]["error"] = f"{type(exc).__name__}: {exc}"
@@ -784,6 +798,7 @@ class Handler(BaseHTTPRequestHandler):
                             log(f"connected: {ssh.label()}")
                             result = scan_remote(ssh, folder, log, cve_online=online)
                             result["offline"] = False
+                            result["requested"] = folder
                             log(f"done: {len(result['findings'])} findings")
                             return result
                         finally:
@@ -797,6 +812,7 @@ class Handler(BaseHTTPRequestHandler):
                         log(f"offline scan: {folder}")
                         result = scan_target(folder, log, cve_online=online)
                         result["offline"] = True
+                        result["requested"] = folder
                         log(f"done: {len(result['findings'])} findings")
                         return result
 
