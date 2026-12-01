@@ -23,7 +23,7 @@ from urllib.parse import parse_qs, urlparse
 
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-from adkit import __version__, confidence, drill, fixes, journal, liveness, patch, patterns, preflight, priority, probe, remote, ru, topology
+from adkit import __version__, confidence, drill, exploit, fixes, journal, liveness, patch, patterns, preflight, priority, probe, remote, ru, topology
 from adkit.store import Store
 from adkit.audit import Audit, analyze_sources, scan_remote, scan_target
 from adkit.generate import generate_probe, generate_report, pick_endpoint
@@ -128,6 +128,7 @@ def public_state() -> dict:
         "last_path": SESSION.get("last_path") or "",
         "liveness": SESSION.get("liveness") or None,
         "rules": len(patterns.RULES),
+        "families": exploit.catalogue(),
         "budget": probe.BUDGET.peek(),
         "journal": JOURNAL.summary(),
     }
@@ -892,6 +893,17 @@ class Handler(BaseHTTPRequestHandler):
                 service = body.get("service") or "service"
                 endpoint = body.get("endpoint") or None
                 port = int(body.get("port") or 80)
+                if (body.get("kind") or "").lower() == "exploit":
+                    base = (body.get("base") or "").strip()
+                    if not base:
+                        host = SESSION["config"].get("target", {}).get("host") or "127.0.0.1"
+                        base = f"http://{host}:{port}"
+                    result = exploit.build_exploit(finding, service, endpoint, port, base,
+                                                   family=body.get("family") or None)
+                    STORE.log("exploit", rule=finding.get("rule"), family=result.get("family"),
+                              service=service, endpoint=result.get("endpoint"))
+                    self.send_json(200, result)
+                    return
                 self.send_json(200, generate_probe(finding, service, endpoint, port, audit.get("endpoints")))
             elif path == "/api/probe":
                 audit = SESSION.get("last_audit")

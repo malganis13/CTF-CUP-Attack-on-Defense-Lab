@@ -15,7 +15,7 @@ from __future__ import annotations
 
 import ast
 
-MODES = ("probe", "scaffold")
+MODES = ("probe", "scaffold", "exploit")
 
 BANNED_NAMES = {"eval", "exec", "compile", "__import__"}
 GUARD_NAMES = {"BLOCKED", "GUARD", "DENY", "DENYLIST"}
@@ -69,9 +69,17 @@ class _Visitor(ast.NodeVisitor):
         self.docstrings = docstrings
         self.mode = mode
 
-    def flag(self, hard: bool, message: str) -> None:
+    def flag(self, hard: bool, message: str, quiet: bool = False) -> None:
+        """hard — ошибка всегда; probe — ошибка на любую мягкую; exploit — молча.
+
+        `quiet` помечает то, что в эксплойте нормально по определению:
+        POST-запрос, тело запроса, строка метода. В пробе это ошибка, в
+        заготовке — предупреждение, в эксплойте — рабочий ход.
+        """
         if hard or self.mode == "probe":
             self.errors.append(message)
+        elif self.mode == "exploit" and quiet:
+            return
         else:
             self.warnings.append(message)
 
@@ -84,7 +92,7 @@ class _Visitor(ast.NodeVisitor):
         if any(name.startswith(prefix) for prefix in BANNED_PREFIXES):
             self.flag(True, f"line {line}: {name}() can change the host")
         if name in STATE_CHANGING_HTTP:
-            self.flag(False, f"line {line}: {name}() changes state")
+            self.flag(False, f"line {line}: {name}() changes state", quiet=True)
 
         if name == "open":
             mode = None
@@ -99,9 +107,9 @@ class _Visitor(ast.NodeVisitor):
         if name in ("urllib.request.Request", "Request"):
             for keyword in node.keywords:
                 if keyword.arg == "data" and not (isinstance(keyword.value, ast.Constant) and keyword.value.value is None):
-                    self.flag(False, f"line {line}: Request(..., data=...) sends a body")
+                    self.flag(False, f"line {line}: Request(..., data=...) sends a body", quiet=True)
             if len(node.args) >= 4 and not (isinstance(node.args[3], ast.Constant) and node.args[3].value is None):
-                self.flag(False, f"line {line}: Request with a positional data argument")
+                self.flag(False, f"line {line}: Request with a positional data argument", quiet=True)
 
         if name == "urllib.request.urlopen":
             has_data = False
@@ -111,7 +119,7 @@ class _Visitor(ast.NodeVisitor):
             if len(node.args) >= 2 and not (isinstance(node.args[1], ast.Constant) and node.args[1].value is None):
                 has_data = True
             if has_data:
-                self.flag(False, f"line {line}: urlopen(..., data=...) sends a request body")
+                self.flag(False, f"line {line}: urlopen(..., data=...) sends a request body", quiet=True)
 
         self.generic_visit(node)
 
@@ -125,7 +133,7 @@ class _Visitor(ast.NodeVisitor):
                 if marker in lowered:
                     self.flag(False, f"line {node.lineno}: string contains {marker!r}")
             if node.value.strip().upper() in {"POST", "PUT", "PATCH", "DELETE"}:
-                self.flag(False, f"line {node.lineno}: state-changing method {node.value.strip().upper()!r}")
+                self.flag(False, f"line {node.lineno}: state-changing method {node.value.strip().upper()!r}", quiet=True)
         self.generic_visit(node)
 
 

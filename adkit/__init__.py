@@ -1,3 +1,3 @@
 ﻿"""AD Audit вЂ” read-only Attack-Defense service auditor."""
 
-__version__ = "1.12.6"
+__version__ = "1.13.0"

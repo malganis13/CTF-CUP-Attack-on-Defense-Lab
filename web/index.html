@@ -407,9 +407,16 @@
               <input id="g-base" placeholder="http://127.0.0.1:8080" spellcheck="false">
               <span class="hint">сначала своя копия сервиса, потом чужая</span>
             </label>
+            <label class="field">семейство эксплойта
+              <select id="g-family">
+                <option value="">авто — по правилу находки</option>
+              </select>
+              <span class="hint">кнопка «Эксплойт»: скрипт сам логинится и ищет FLAG{...}</span>
+            </label>
           </div>
           <div class="row" style="margin-top:16px">
             <button id="btn-generate" class="primary">Сгенерировать</button>
+            <button id="btn-exploit" title="самостоятельный скрипт: сам логинится, сам атакует, печатает доказательство">Эксплойт</button>
             <button id="btn-run-probe">
               <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M7 4l12 8-12 8z"/></svg>
               Запустить пробу

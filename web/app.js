@@ -1729,6 +1729,20 @@ function endpointFor(finding) {
   return "/";
 }
 
+function fillFamilies(families) {
+  const select = $("#g-family");
+  if (!select) return;
+  const current = select.value;
+  select.textContent = "";
+  select.appendChild(el("option", null, "авто — по правилу находки")).value = "";
+  families.forEach((item) => {
+    const option = el("option", null, `${item.id} — ${item.title}`);
+    option.value = item.id;
+    select.appendChild(option);
+  });
+  select.value = current || "";
+}
+
 function setGeneratorFinding(finding) {
   state.activeFinding = finding;
   $("#g-finding").value = `${finding.kind_ru || finding.kind} @ ${finding.file}:${finding.line}`;
@@ -1775,6 +1789,42 @@ $("#btn-generate").addEventListener("click", async () => {
     renderRequests(result.requests || [], result);
     setStatus(status, result.manual ? "заготовка: только вручную" : `запросов: ${(result.requests || []).length}`,
       result.manual ? "warn" : "ok");
+  } catch (error) {
+    setStatus(status, error.message, "bad");
+    toast(error.message, "bad");
+  }
+});
+
+$("#btn-exploit").addEventListener("click", async () => {
+  const finding = state.activeFinding;
+  const status = $("#g-status");
+  if (!finding) {
+    setStatus(status, "сначала выберите находку", "bad");
+    toast("Сначала выберите находку во вкладке «Находки»", "warn");
+    return;
+  }
+  setStatus(status, "собираю эксплойт…");
+  try {
+    const result = await api("/api/generate", {
+      method: "POST",
+      body: JSON.stringify({
+        id: finding.id,
+        kind: "exploit",
+        service: $("#g-service").value.trim() || "service",
+        endpoint: $("#g-endpoint").value.trim() || null,
+        port: Number($("#g-port").value) || 80,
+        base: $("#g-base").value.trim(),
+        family: $("#g-family").value || null,
+      }),
+    });
+    state.probe = result;
+    $("#g-output").textContent = result.code;
+    const mode = $("#g-mode");
+    mode.hidden = false;
+    mode.textContent = `эксплойт · ${result.family}`;
+    renderLint(result);
+    renderRequests(result.requests || [], result);
+    setStatus(status, result.usage || "эксплойт собран", "ok");
   } catch (error) {
     setStatus(status, error.message, "bad");
     toast(error.message, "bad");
@@ -2214,6 +2264,8 @@ async function loadRules() {
 async function loadKnowledge() {
   try {
     const result = await api("/api/knowledge");
+    const tab = document.querySelector('button[data-tab="knowledge"]');
+    if (tab) tab.title = `База знаний (${result.items.length})`;
     const list = $("#knowledge-list");
     const view = $("#knowledge-view");
     list.textContent = "";
@@ -3022,6 +3074,7 @@ async function boot() {
     state.config = { target: current.target || {} };
     state.demo = Boolean(current.demo);
     state.version = current.version;
+    fillFamilies(current.families || []);
     // путь прошлого удачного аудита: пустое поле — это скан всего хоста,
     // и без подсказки легко затереть вчерашний разбор пустым результатом
     if (current.last_path && !$("#audit-path").value) {
