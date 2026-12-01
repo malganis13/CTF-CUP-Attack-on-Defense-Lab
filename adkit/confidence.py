@@ -19,6 +19,8 @@
 """
 from __future__ import annotations
 
+import re
+
 # Правила, у которых совпадение — сам опасный вызов.
 DIRECT = frozenset({
     "sql-fstring", "sql-format", "php-sql-request", "php-sql-concat",
@@ -57,6 +59,28 @@ INDIRECT = frozenset({
     "pas-static-secret", "py-static-iv", "py-xor-reuse", "py-key-truncation",
     "crypto-custom-cipher",
 })
+
+# SQL-правила: «уверен» у них требует видимого источника значения рядом.
+# Склейка литералов и `$1`-плейсхолдеров — не инъекция, и называть её
+# «уверен» значит отправлять человека искать то, чего нет.
+SQL_RULES = frozenset({
+    "sql-fstring", "sql-format", "php-sql-request", "php-sql-concat",
+    "js-sql-template", "go-sql-sprintf", "rust-sql-format", "java-sql-concat",
+    "cs-sql-concat", "rb-sql-interp", "sql-exec-var", "py-sql-concat",
+})
+
+# Точный признак чтения запроса: `query` в имени SQL-переменной не считается.
+REQUEST_ACCESS = re.compile(
+    r"(request\.(args|form|json|values|get|params)"
+    r"|req\.(query|body|params|form)\b"
+    r"|r\.URL\.Query"
+    r"|c\.Query\("
+    r"|\.FormValue\("
+    r"|getParameter\("
+    r"|\$_GET|\$_POST|\$_REQUEST"
+    r"|request\.get_json|\.args\.get\()",
+    re.I,
+)
 
 REQUEST_WORDS = (
     "request", "req.", "params", "query", "body", "form", "cookie",
@@ -158,6 +182,11 @@ def assess(finding: dict) -> dict:
         score -= 15
     if severity == "high" and rule in DIRECT:
         score += 5
+
+    if rule in SQL_RULES and not finding.get("param") and not REQUEST_ACCESS.search(window):
+        score = min(score, 55)
+        reasons.append("источник значения рядом не виден: возможно, запрос собран "
+                       "из литерала или конфига, а не из ввода")
 
     score = max(0, min(100, score))
     if score >= 75:
